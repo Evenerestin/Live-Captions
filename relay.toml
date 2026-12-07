@@ -1,0 +1,10 @@
+# Local development relay: loopback only, self-signed certificate, no authentication.
+[listen]
+bind = "127.0.0.1:4443"
+tls.generate = ["localhost", "127.0.0.1"]
+
+[web.http]
+listen = "127.0.0.1:4443" # serves the certificate fingerprint that browsers pin
+
+[auth]
+public = ""
