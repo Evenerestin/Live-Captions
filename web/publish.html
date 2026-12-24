@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Go live | Live Captions</title>
+		<link rel="icon" href="data:," />
+		<link rel="stylesheet" href="/src/style.css" />
+	</head>
+	<body>
+		<main>
+			<header>
+				<h1>Go live</h1>
+				<span class="status" id="status" role="status">Offline</span>
+			</header>
+			<div class="stage"><video id="preview" muted autoplay playsinline></video></div>
+			<div class="controls">
+				<button class="primary" id="toggle" type="button">Start streaming</button>
+				<label>
+					Spoken language
+					<select id="language">
+						<option value="auto">Detect automatically</option>
+					</select>
+				</label>
+				<a id="viewer" href="/watch.html" target="_blank" rel="noopener">Open the viewer page</a>
+			</div>
+			<p class="error" id="error" role="alert"></p>
+			<div class="panels">
+				<section class="panel"><h2>What we heard</h2><div id="source"></div></section>
+				<section class="panel"><h2>What viewers read</h2><div id="english"></div></section>
+				<section class="panel">
+					<h2>Delay after the end of speech</h2>
+					<p>Transcript: <output id="source-lag">no data yet</output></p>
+					<p>English caption: <output id="english-lag">no data yet</output></p>
+				</section>
+			</div>
+		</main>
+		<script type="module" src="/src/publish.ts"></script>
+	</body>
+</html>

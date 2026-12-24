@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Watch | Live Captions</title>
+		<link rel="icon" href="data:," />
+		<link rel="stylesheet" href="/src/style.css" />
+	</head>
+	<body>
+		<main>
+			<header>
+				<h1>Watch</h1>
+				<span class="status" id="status" role="status">Connecting</span>
+			</header>
+			<div class="stage">
+				<canvas id="video"></canvas>
+				<div class="captions" id="captions"></div>
+			</div>
+			<div class="controls">
+				<button id="cc" type="button" aria-pressed="true" aria-label="Captions">CC</button>
+				<button id="sound" type="button">Unmute</button>
+				<label>
+					Delay
+					<input id="delay" type="range" min="0.3" max="12" step="0.1" value="3" />
+					<output id="delay-value">3.0 s</output>
+				</label>
+			</div>
+			<p class="note">
+				A translation is ready two to three seconds after a sentence ends. A longer delay gives captions time to
+				line up with the speaker; a shorter one keeps you closer to live.
+			</p>
+		</main>
+		<script type="module" src="/src/watch.ts"></script>
+	</body>
+</html>
