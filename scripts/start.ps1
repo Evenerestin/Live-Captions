@@ -1,4 +1,5 @@
-# Starts everything and opens the sender page. Press Ctrl+C to stop.
+# Starts everything and opens the sender page. Press Ctrl+C to stop. If the window was closed
+# instead, run stop.ps1.
 param([switch]$NoBrowser)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'env.ps1')
@@ -14,7 +15,7 @@ try {
     if ($env:TRANSLATION_ENABLED -ne 'false') { Start-Ollama }
     Start-Program 'relay' $relay @('relay.toml') $root 'http://127.0.0.1:4443/certificate.sha256' 15
     Start-Program 'backend' $java @('-jar', 'target\backend-0.1.0.jar') (Join-Path $root 'backend') 'http://127.0.0.1:8080/' 60
-    Start-Program 'web' (Get-Command node.exe).Source @('node_modules\vite\bin\vite.js') (Join-Path $root 'web') 'http://localhost:5173/' 30
+    Start-Program 'web' (Get-Command node.exe).Source @("`"$root\web\node_modules\vite\bin\vite.js`"") (Join-Path $root 'web') 'http://localhost:5173/' 30
     Write-Host "`nSender:  http://localhost:5173/publish.html"
     Write-Host "Viewer:  http://localhost:5173/watch.html"
     Write-Host "Logs:    $logs"

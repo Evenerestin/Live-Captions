@@ -60,10 +60,25 @@ function Start-Ollama {
     Start-Program 'ollama' $ollama @('serve') $root 'http://127.0.0.1:11434/api/version' 30
 }
 
+# Everything that runs from this project folder, including leftovers of a closed window.
+function Get-ProjectProcess {
+    Get-CimInstance Win32_Process | Where-Object {
+        # Windows leaves ExecutablePath empty for a process that has only just started.
+        "$($_.ExecutablePath)".StartsWith("$root\.tools\", 'OrdinalIgnoreCase') -or
+        "$($_.CommandLine)".TrimStart('"').StartsWith("$root\.tools\", 'OrdinalIgnoreCase') -or
+        ($_.Name -eq 'node.exe' -and $_.CommandLine -and $_.CommandLine.Contains("$root\web\node_modules\vite\"))
+    }
+}
+
 function Stop-Started {
     foreach ($process in $script:started) {
         # /T also ends child processes, such as Ollama's model runner.
-        if (-not $process.HasExited) { taskkill.exe /PID $process.Id /T /F | Out-Null }
+        if ($process.HasExited) { continue }
+        # A second Ctrl+C aborts programs that PowerShell runs itself, so start taskkill through .NET.
+        $kill = New-Object System.Diagnostics.ProcessStartInfo "$env:SystemRoot\System32\taskkill.exe", "/PID $($process.Id) /T /F"
+        $kill.UseShellExecute = $false
+        $kill.CreateNoWindow = $true
+        [System.Diagnostics.Process]::Start($kill).WaitForExit()
     }
     $script:started = @()
 }

@@ -15,6 +15,8 @@ powershell -ExecutionPolicy Bypass -File scripts\setup.ps1   # once, downloads a
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1   # Ctrl+C stops everything
 ```
 
+If you closed the window instead, `scripts\stop.ps1` stops what is left.
+
 1. On the sender page, press **Start streaming** and allow the camera and microphone.
 2. Press **Open the viewer page**. Captions appear as you speak. Use headphones if you unmute it.
 3. Move the **Delay** slider: a short delay stays close to live, a long one lines captions up with the speaker.

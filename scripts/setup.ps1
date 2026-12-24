@@ -81,6 +81,10 @@ if ($Only -contains 'llm') {
 }
 
 if ($Only -contains 'build') {
+    # Windows cannot replace a program file that is in use.
+    if (Get-ProjectProcess | Where-Object Name -eq 'java.exe') {
+        throw 'build: the app is still running. Run scripts\stop.ps1 first.'
+    }
     Push-Location (Join-Path $root 'backend')
     try {
         & .\mvnw.cmd -q -B package
