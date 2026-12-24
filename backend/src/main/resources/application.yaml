@@ -1,0 +1,21 @@
+server:
+  address: 127.0.0.1
+  port: ${BACKEND_PORT:8080}
+spring:
+  main:
+    banner-mode: "off"
+captions:
+  allowed-origins: ${ALLOWED_ORIGINS:http://localhost:5173}
+  max-sessions: ${MAX_SESSIONS:2}
+  asr:
+    model-dir: ${ASR_MODEL_DIR:../models/nemotron-3.5-560ms}
+    vad-model: ${VAD_MODEL_PATH:../models/silero-vad/silero_vad.onnx}
+    threads: ${ASR_THREADS:4}
+    queue-frames: 300
+  translation:
+    enabled: ${TRANSLATION_ENABLED:true}
+    base-url: ${OLLAMA_BASE_URL:http://127.0.0.1:11434}
+    model: ${LLM_MODEL:translategemma:4b}
+    timeout: 5s
+    warmup-timeout: 180s
+    queue-sentences: 8
