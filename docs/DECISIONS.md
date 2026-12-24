@@ -1,0 +1,63 @@
+# Decisions
+
+Each entry gives the context, the decision, and what was rejected.
+
+## 1. A cache-aware streaming model instead of Whisper
+
+**Context.** Whisper transcribes fixed 30-second windows. Showing text while someone speaks means transcribing the same audio again every second.
+
+**Decision.** NVIDIA Nemotron 3.5 ASR (0.6B, int8) through sherpa-onnx. It decodes each 560 ms chunk once and keeps its state, so partial results cost nothing extra. One model covers 40 language variants, detects the language, and adds punctuation. It runs on the CPU faster than real time.
+
+**Rejected.** Whisper base or small, for the reason above. English-only streaming models, because the speaker may use any language.
+
+## 2. The browser publishes the captions, not the backend
+
+**Context.** Captions must line up with the video, and the video is timestamped in the sender's browser.
+
+**Decision.** The backend knows nothing about MoQ. It returns captions timed in audio samples. The sender's page adds the media time of sample 0 and publishes them next to the video, so there is only one clock.
+
+**Rejected.** A MoQ client in Java. It would need clock synchronization between two machines and a protocol implementation that is still changing.
+
+## 3. The standard `transcript` format, with our own renderer
+
+**Context.** `@moq/publish` and `@moq/watch` 0.22 support caption tracks. The library's renderer hides a caption when its speech ends. A translation arrives around or after that moment, and in a browser test one stayed on screen for 0.06 s.
+
+**Decision.** Publish the library's `transcript` format in the catalog, so other MoQ players can read the track. On our viewer page, draw it with a small scheduler that also guarantees time to read. One utterance is one MoQ group, and its revisions are frames in that group.
+
+**Rejected.** Stretching the published end times. It would write wrong timing into the stream, and the right amount depends on each viewer's delay.
+
+## 4. Translate finished sentences only, with a local model
+
+**Context.** Translating half a sentence gives text that keeps changing its meaning.
+
+**Decision.** English speech is captioned while it is spoken. Other languages are translated once the sentence is final, by TranslateGemma 4B in Ollama. It is free, and no speech leaves the machine. A failed or slow translation (over 5 s) is logged and skipped. Captions always appear in the order they were spoken.
+
+**Rejected.** A cloud LLM API: it needs a key and sends speech to a third party. Previous sentences as context: the prompt format this model expects has no place for them.
+
+## 5. Detecting English from the text
+
+**Context.** English must skip translation. The speech model emits a language tag, but only for some sentences, and sherpa-onnx strips it from the result.
+
+**Decision.** A strict check on frequent words. Any common word of another language rules English out. If English is missed, the only cost is a needless translation.
+
+**Rejected.** The model's tag, because it was missing in two of the three recordings we inspected. A language detection library, because short sentences are its weak spot and only one language matters here.
+
+## 6. Resetting the voice detector after every sentence
+
+**Context.** On a long stream, Silero VAD drifted until it scored quiet speech as silence, and the middle of a sentence was lost.
+
+**Decision.** Reset its state after each utterance and end a sentence after 700 ms of silence. On 24 recordings joined into one stream, the two changes together gave 25 segments instead of 41.
+
+**Rejected.** Silero v5, which missed several times more speech on the same recordings (5.7 s against 1.3 s). A 500 ms pause, which split more sentences.
+
+## 7. Audio timing by sample position
+
+**Context.** Frames can be lost or delayed between the browser and the recognizer.
+
+**Decision.** Every audio message carries the position of its first sample, and caption times are computed only from positions. If the backend falls behind, it drops audio frames. That appears as a gap, so later captions stay in sync.
+
+## 8. Addressing the relay as `127.0.0.1`
+
+**Context.** Browsers resolve `localhost` to IPv6 first, while the relay listens on IPv4 loopback. The QUIC dial failed and the MoQ library silently fell back to WebSocket.
+
+**Decision.** Use the IP address. The relay log shows `transport=webtransport` when it works.
