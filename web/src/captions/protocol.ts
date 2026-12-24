@@ -3,8 +3,8 @@ export const SAMPLE_RATE = 16_000;
 
 export type Caption = {
 	id: number;
-	/** `source` is the recognized speech, `english` is what viewers see. */
-	kind: "source" | "english";
+	/** `source` is the recognized speech. Viewers see `english` and `sound`, such as "[applause]". */
+	kind: "source" | "english" | "sound";
 	/** Milliseconds from sample 0. */
 	start: number;
 	end: number;
@@ -46,7 +46,7 @@ export function parseServerMessage(json: string): ServerMessage | undefined {
 	const valid =
 		message.type === "caption" &&
 		Number.isInteger(message.id) &&
-		(message.kind === "source" || message.kind === "english") &&
+		(message.kind === "source" || message.kind === "english" || message.kind === "sound") &&
 		typeof message.start === "number" &&
 		typeof message.end === "number" &&
 		typeof message.text === "string" &&

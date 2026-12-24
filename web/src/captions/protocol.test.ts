@@ -15,6 +15,8 @@ describe("parseServerMessage", () => {
 
 	it("accepts captions and errors", () => {
 		expect(parseServerMessage(JSON.stringify(caption))).toEqual(caption);
+		const sound = { ...caption, kind: "sound", text: "[applause]" };
+		expect(parseServerMessage(JSON.stringify(sound))).toEqual(sound);
 		expect(parseServerMessage('{"type":"error","code":"busy","message":"Full"}')).toEqual({
 			type: "error",
 			code: "busy",

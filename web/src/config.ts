@@ -8,6 +8,8 @@ export const RELAY_URL = new URL(import.meta.env.VITE_RELAY_URL ?? "http://127.0
 export const BACKEND_WS_URL: string = import.meta.env.VITE_BACKEND_WS_URL ?? "ws://localhost:8080/ws/audio";
 
 export const CAPTION_TRACK = "captions/en";
+/** Kept apart from speech, so a sound never waits for a translation or pushes one out. */
+export const SOUND_TRACK = "sounds/en";
 
 /** Broadcast name from `?name=`, so several streams can share one relay. */
 export function broadcastName(): string {

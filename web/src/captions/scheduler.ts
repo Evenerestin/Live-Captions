@@ -20,6 +20,12 @@ type Entry = { cue: TranscriptCue; shownAt: number | undefined; revisedAt: numbe
  */
 export class CaptionScheduler {
 	readonly #entries = new Map<number, Entry>();
+	readonly #minReading: number;
+
+	/** @param minReading shortest time on screen, in seconds */
+	constructor(minReading = MIN_READING) {
+		this.#minReading = minReading;
+	}
 
 	add(cue: TranscriptCue, now: number): void {
 		if (now - cue.end > STALE) return;
@@ -39,7 +45,7 @@ export class CaptionScheduler {
 		for (const [id, entry] of this.#entries) {
 			if (now < entry.cue.start) continue;
 			entry.shownAt ??= now;
-			if (now >= hideAt(entry)) this.#entries.delete(id);
+			if (now >= hideAt(entry, this.#minReading)) this.#entries.delete(id);
 			else lines.push(entry.cue.text);
 		}
 		return lines.slice(-MAX_LINES);
@@ -50,7 +56,7 @@ export class CaptionScheduler {
 	}
 }
 
-function hideAt({ cue, shownAt = 0, revisedAt }: Entry): number {
-	const reading = Math.min(MAX_READING, Math.max(MIN_READING, cue.text.length / CHARS_PER_SECOND));
+function hideAt({ cue, shownAt = 0, revisedAt }: Entry, minReading: number): number {
+	const reading = Math.min(MAX_READING, Math.max(minReading, cue.text.length / CHARS_PER_SECOND));
 	return Math.max(cue.end, shownAt + reading, revisedAt + MIN_READING);
 }

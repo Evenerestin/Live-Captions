@@ -13,7 +13,7 @@
 				<h1>Go live</h1>
 				<span class="status" id="status" role="status">Offline</span>
 			</header>
-			<div class="stage"><video id="preview" muted autoplay playsinline></video></div>
+			<div class="stage"><video id="preview" aria-label="Camera preview" muted autoplay playsinline></video></div>
 			<div class="controls">
 				<button class="primary" id="toggle" type="button">Start streaming</button>
 				<label>
@@ -30,8 +30,8 @@
 				<section class="panel"><h2>What viewers read</h2><div id="english"></div></section>
 				<section class="panel">
 					<h2>Delay after the end of speech</h2>
-					<p>Transcript: <output id="source-lag">no data yet</output></p>
-					<p>English caption: <output id="english-lag">no data yet</output></p>
+					<p>Transcript: <output id="source-lag" aria-live="off">no data yet</output></p>
+					<p>English caption: <output id="english-lag" aria-live="off">no data yet</output></p>
 				</section>
 			</div>
 		</main>

@@ -2,7 +2,7 @@ import * as Publish from "@moq/publish";
 import { CaptionPublisher } from "./captions/publisher";
 import type { Caption } from "./captions/protocol";
 import { SpeechClient } from "./captions/speech-client";
-import { BACKEND_WS_URL, broadcastName, RELAY_URL } from "./config";
+import { BACKEND_WS_URL, broadcastName, CAPTION_TRACK, RELAY_URL, SOUND_TRACK } from "./config";
 import { byId } from "./dom";
 import { summary } from "./stats";
 
@@ -49,6 +49,8 @@ for (const [tag, name] of Object.entries(LANGUAGES)) ui.language.add(new Option(
 ui.viewer.search = location.search;
 
 const lags = { source: [] as number[], english: [] as number[] };
+/** The line still being revised, per kind: a sound can arrive in the middle of a sentence. */
+const unfinished = new Map<Caption["kind"], HTMLElement>();
 let stop: (() => void) | undefined;
 
 ui.toggle.addEventListener("click", () => {
@@ -59,6 +61,8 @@ ui.toggle.addEventListener("click", () => {
 		stop = goLive();
 	}
 	ui.language.disabled = stop !== undefined;
+	// Lets a screen reader pick the right voice for the transcript.
+	ui.source.lang = ui.language.value === "auto" ? "" : ui.language.value;
 	ui.toggle.textContent = stop ? "Stop streaming" : "Start streaming";
 	ui.toggle.classList.toggle("primary", !stop);
 });
@@ -68,8 +72,9 @@ function goLive(): () => void {
 	const camera = new Publish.Source.Camera({ enabled: true });
 	const microphone = new Publish.Source.Microphone({
 		enabled: true,
-		// Speech detection misses very quiet input, so let the browser even out the level.
-		constraints: { autoGainControl: true, noiseSuppression: true, echoCancellation: true },
+		// Speech detection misses very quiet input, so let the browser even out the level. Noise
+		// suppression stays off because it treats applause and laughter as noise.
+		constraints: { autoGainControl: true, noiseSuppression: false, echoCancellation: true },
 	});
 	const scope = new Publish.Signals.Effect();
 
@@ -89,15 +94,17 @@ function goLive(): () => void {
 	});
 	const videoEncoder = new Publish.Video.Encoder("video", { broadcast, capture: video, enabled: true });
 	const audioEncoder = new Publish.Audio.Encoder("audio", { broadcast, capture: audio, enabled: true });
-	const captions = new CaptionPublisher(broadcast);
+	const speech = new CaptionPublisher(broadcast, CAPTION_TRACK, "English");
+	const sounds = new CaptionPublisher(broadcast, SOUND_TRACK, "Sounds");
 
 	showPreview(scope, camera);
 	showStatus(scope, connection, [camera, microphone]);
-	const stopCaptioning = captionSpeech(scope, audio, captions);
+	const stopCaptioning = captionAudio(scope, audio, speech, sounds);
 
 	return () => {
 		stopCaptioning();
-		captions.close();
+		speech.close();
+		sounds.close();
 		scope.close();
 		for (const part of [videoEncoder, audioEncoder, broadcast, video, audio, camera, microphone, connection]) {
 			part.close();
@@ -107,7 +114,12 @@ function goLive(): () => void {
 }
 
 /** Sends microphone audio to the backend and publishes what comes back. Reconnects on its own. */
-function captionSpeech(scope: Publish.Signals.Effect, audio: Publish.Audio.Capture, captions: CaptionPublisher) {
+function captionAudio(
+	scope: Publish.Signals.Effect,
+	audio: Publish.Audio.Capture,
+	speech: CaptionPublisher,
+	sounds: CaptionPublisher,
+) {
 	let client: SpeechClient | undefined;
 	let retry: ReturnType<typeof setTimeout> | undefined;
 	let stopped = false;
@@ -118,12 +130,15 @@ function captionSpeech(scope: Publish.Signals.Effect, audio: Publish.Audio.Captu
 		client = new SpeechClient(BACKEND_WS_URL, ui.language.value, {
 			open(mediaMs) {
 				sampleZero = mediaMs;
-				captions.startSession(mediaMs);
+				speech.startSession(mediaMs);
+				sounds.startSession(mediaMs);
+				unfinished.clear();
 				ui.error.textContent = "";
 			},
 			caption(caption) {
 				if (stopped) return;
-				if (caption.kind === "english") captions.publish(caption);
+				if (caption.kind === "english") speech.publish(caption);
+				if (caption.kind === "sound") sounds.publish(caption);
 				showCaption(caption, sampleZero);
 			},
 			error(message) {
@@ -161,17 +176,19 @@ function captionSpeech(scope: Publish.Signals.Effect, audio: Publish.Audio.Captu
 }
 
 function showCaption(caption: Caption, sampleZero: number): void {
-	const list = ui[caption.kind];
-	let line = list.lastElementChild as HTMLElement | null;
-	if (!line || line.dataset.final === "true") {
+	const list = caption.kind === "source" ? ui.source : ui.english;
+	let line = unfinished.get(caption.kind);
+	if (!line) {
 		line = document.createElement("p");
 		list.append(line);
 		while (list.childElementCount > VISIBLE_CAPTIONS) list.firstElementChild?.remove();
 	}
+	if (caption.final) unfinished.delete(caption.kind);
+	else unfinished.set(caption.kind, line);
 	line.dataset.final = String(caption.final);
 	line.textContent = caption.text;
 
-	if (caption.final) {
+	if (caption.final && caption.kind !== "sound") {
 		lags[caption.kind].push(Publish.MediaClock.now().asMillis() - sampleZero - caption.end);
 		ui.sourceLag.textContent = summary(lags.source);
 		ui.englishLag.textContent = summary(lags.english);

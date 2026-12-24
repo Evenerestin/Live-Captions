@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "a11y": "node tools/accessibility.mjs"
   },
   "dependencies": {
     "@moq/net": "0.22.2",
@@ -14,6 +15,8 @@
     "@moq/watch": "0.22.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "playwright-core": "1.66.1",
     "typescript": "7.1.2",
     "vite": "8.4.5",
     "vitest": "5.1.2"

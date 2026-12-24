@@ -1,5 +1,4 @@
 import * as Publish from "@moq/publish";
-import { CAPTION_TRACK } from "../config";
 import type { Caption } from "./protocol";
 import { CaptionTimeline } from "./timeline";
 
@@ -11,19 +10,19 @@ const { Legacy } = Publish.Hang.Container;
  */
 const MAX_LATENESS_MS = 10_000;
 
-/** Publishes captions as a text rendition next to the video, on the same media clock. */
+/** Publishes one text rendition next to the video, on the same media clock. */
 export class CaptionPublisher {
 	readonly #scope = new Publish.Signals.Effect();
 	#producer: InstanceType<typeof Legacy.Producer> | undefined;
 	#timeline: CaptionTimeline | undefined;
 
-	constructor(broadcast: Publish.Broadcast) {
-		const rendition = broadcast.text(CAPTION_TRACK);
+	constructor(broadcast: Publish.Broadcast, track: string, label: string) {
+		const rendition = broadcast.text(track);
 		rendition.config.set({
 			format: "transcript",
 			role: "caption",
 			lang: "en",
-			label: "English",
+			label,
 			container: { kind: "legacy" },
 			delay: Publish.Hang.Catalog.u53(MAX_LATENESS_MS),
 		});
