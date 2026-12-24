@@ -61,3 +61,27 @@ Each entry gives the context, the decision, and what was rejected.
 **Context.** Browsers resolve `localhost` to IPv6 first, while the relay listens on IPv4 loopback. The QUIC dial failed and the MoQ library silently fell back to WebSocket.
 
 **Decision.** Use the IP address. The relay log shows `transport=webtransport` when it works.
+
+## 9. Sounds on a separate track
+
+**Context.** Captions for deaf viewers describe sounds too. A sound can happen in the middle of a sentence whose translation is seconds away, and entries in a track must start in increasing order.
+
+**Decision.** A second `transcript` track, `sounds/en`. Sounds appear at once and never push a sentence out. Any player can offer them separately.
+
+**Rejected.** One mixed track. Either a sound would wait for the translation, or the translation would be dropped as late.
+
+## 10. A small tagger over a sliding window
+
+**Context.** Sound recognition shares the CPU with speech recognition.
+
+**Decision.** CED-mini (int8, 10 MB) scores the last two seconds every half second, which takes about 11 ms. Related classes, such as giggle and snicker, count together. Music must last for three checks, because short noises often look like it. An ongoing sound is captioned once and repeated every 30 s.
+
+**Rejected.** Captioning all 527 classes: typing would never stop, and breaking glass was mistaken for footsteps and gunfire.
+
+## 11. Noise suppression off in the browser
+
+**Context.** We played three recordings each of applause, laughter, knocking, barking, and sirens through Edge. With noise suppression, one of the three applause recordings was no longer recognized and scored as music. Without it, all three were found.
+
+**Decision.** Turn it off and keep automatic gain and echo cancellation.
+
+**Trade-off.** Viewers hear more background noise. The effect on speech recognition in a noisy room was not measured.

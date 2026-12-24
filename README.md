@@ -1,6 +1,6 @@
 # Live Captions
 
-Speak any supported language into your camera, and viewers get English captions on the live video, with speech recognition and translation running entirely on your own machine.
+Speak any supported language into your camera, and viewers get English captions on the live video, including sounds such as `[applause]` for people who cannot hear them. All the AI runs on your own machine.
 
 ## Demo
 
@@ -19,6 +19,8 @@ powershell -ExecutionPolicy Bypass -File scripts\start.ps1   # Ctrl+C stops ever
 2. Press **Open the viewer page**. Captions appear as you speak. Use headphones if you unmute it.
 3. Move the **Delay** slider: a short delay stays close to live, a long one lines captions up with the speaker.
 
+4. Clap or laugh, and `[applause]` or `[laughter]` appears. **Caption settings** changes how captions look.
+
 To change ports, models, or the number of threads, copy `.env.example` to `.env`.
 
 <details>
@@ -29,6 +31,7 @@ The tests need no models, network, or camera.
 ```powershell
 cd backend; .\mvnw.cmd test    # needs JAVA_HOME, for example ..\.tools\jdk
 cd web; npm test
+cd web; npm run a11y          # accessibility checks, needs Edge or Chrome
 ```
 
 </details>
@@ -44,23 +47,36 @@ flowchart LR
     subgraph backend [Java backend]
         vad[Voice detection] --> asr[Streaming recognition] --> en{English?}
         en -- no --> llm[Local LLM translation]
+        snd[Sound recognition]
     end
     cam -- 16 kHz audio over WebSocket --> vad
+    cam --> snd --> pub
     en -- yes --> pub
     llm --> pub
     enc -- video and audio --> relay[MoQ relay]
-    pub -- captions/en --> relay
+    pub -- captions/en and sounds/en --> relay
     relay -- WebTransport --> viewer[Viewer's browser]
 ```
 
 - **Streaming.** Video, audio, and captions are tracks of one [Media over QUIC](https://doc.moq.dev) broadcast. A sentence is one MoQ group and its revisions are frames, so a viewer who joins late starts from the newest sentence.
-- **AI.** Nemotron 3.5 ASR recognizes 40 language variants on the CPU, updating the text every 560 ms. TranslateGemma 4B translates finished sentences through LangChain4j and Ollama.
+- **AI.** Nemotron 3.5 ASR recognizes 40 language variants on the CPU, updating the text every 560 ms. TranslateGemma 4B translates finished sentences through LangChain4j and Ollama. CED-mini names sounds on the same audio, for about 2% of one CPU core.
 - **Timing.** Captions are timed in audio samples and placed on the video's clock by the sender's page. The system clock is never used.
 - **Overload.** Every queue has a limit. Recognition runs on its own thread, translation cannot block it, and dropped audio is logged without shifting later captions.
 
+## Accessibility
+
+Built for viewers who are deaf or hard of hearing, and usable without a mouse or without seeing the screen.
+
+- **Sounds, not only speech.** Applause, laughter, music, coughing, knocking, barking, crying, sirens, and alarms are captioned on their own track, so they show up even while someone talks.
+- **Captions the viewer controls.** Size, colors, background, position, and sounds on or off, remembered in the browser. Captions stay visible in full screen.
+- **A live transcript** next to the video, with times and a download, for anyone who needs longer to read. It stays in the viewer's browser.
+- **Keyboard and screen reader.** Every control has a name and a visible focus. Reading new lines aloud is opt-in, so a screen reader does not talk over the stream.
+
+`npm run a11y` checks every page against the automated WCAG 2.2 A and AA rules, reaching controls by keyboard, and reflow at 320 px. Automated rules cover only part of WCAG, and no one has tested the pages with a screen reader yet, so this is not a claim of full conformance.
+
 | Part | Technology |
 |---|---|
-| Backend | Java 21, Spring Boot 4, sherpa-onnx, Silero VAD, LangChain4j |
+| Backend | Java 21, Spring Boot 4, sherpa-onnx, Silero VAD, CED-mini, LangChain4j |
 | Web | TypeScript, Vite, no UI framework |
 | Streaming | moq-relay 0.22.4, `@moq/publish` and `@moq/watch` 0.22.1 |
 
@@ -70,6 +86,7 @@ flowchart LR
 - **Translation waits for the end of the sentence.** This costs about 2.6 s, but the text does not keep changing its meaning.
 - **The browser publishes the captions.** The backend stays independent of MoQ, and there is one clock instead of two.
 - **Our own caption renderer.** The library's hides a caption when the speech ends, which is when a translation arrives.
+- **Noise suppression is off.** Browsers treat applause as noise. The price is that viewers hear more of the room.
 
 [docs/DECISIONS.md](docs/DECISIONS.md) has the full reasoning, including what was rejected.
 
@@ -82,6 +99,8 @@ On a laptop with a Ryzen 5 5600H and an RTX 3050 (4 GB):
 | End of speech to transcript | 0.95 s | 1.05 s |
 | End of speech to English caption, translated | 2.58 s | 3.06 s |
 
+Applause, laughter, barking, and sirens were each recognized in 8 of 8 unseen recordings, with a wrong sound in 2 of 56 recordings of other noises.
+
 Recognition takes 0.25 to 0.45 of the audio's length. [docs/MEASUREMENTS.md](docs/MEASUREMENTS.md) covers the method, accuracy, and synchronization.
 
 ## Limitations
@@ -89,6 +108,7 @@ Recognition takes 0.25 to 0.45 of the audio's length. [docs/MEASUREMENTS.md](doc
 - It is a local demo: the relay has no authentication and all services listen on loopback only.
 - Automatic language detection can be wrong. Selecting the language on the sender page is more accurate.
 - A long sentence needs a long delay to stay in sync, because its translation starts only when it ends.
+- Coughing, crying, and knocking are sometimes missed (5 to 6 of 8). Sound names are in English only.
 - Translation competes for memory on a 4 GB GPU. On a cold start, the first one can take over a minute.
 - The scripts are for Windows. Firefox and Safari are untested.
 
