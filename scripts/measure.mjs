@@ -1,7 +1,9 @@
 // Measures the running backend with WAV files (16 kHz mono) and optional .txt references next to them.
 //   node scripts/measure.mjs latency a.wav b.wav ...   streams in real time, reports caption latency
 //   node scripts/measure.mjs wer a.wav b.wav ...       one session per file, reports word error rate
+//   node scripts/measure.mjs sounds applause__1.wav none__2.wav ...   the expected sound is in the file name
 import { existsSync, readFileSync } from "node:fs";
+import { basename } from "node:path";
 
 const RATE = 16_000;
 const FRAME = RATE / 10;
@@ -113,6 +115,7 @@ if (mode === "latency") {
   const source = new Map(finals("source").map((c) => [c.id, c]));
   for (const c of captions.filter((c) => c.final)) console.log(`${c.kind.padEnd(7)} #${c.id} +${Math.round(c.lag)} ms  ${c.text}`);
   // Speech that is already English passes straight through and would hide the cost of translating.
+  for (const c of captions.filter((c) => c.kind === "sound")) console.log(`${c.text} starts at ${c.start} ms`);
   const translated = finals("english").filter((c) => source.get(c.id)?.text !== c.text);
   const report = (name, values) => console.log(`${name}: n=${values.length} p50=${percentile(values, 50)} ms p95=${percentile(values, 95)} ms`);
   report("end of speech -> transcript", [...source.values()].map((c) => c.lag));
@@ -138,7 +141,23 @@ if (mode === "latency") {
   }
   console.log(`WER: ${((errors / total) * 100).toFixed(1)}% over ${total} words, ${files.length} files, ${audio.toFixed(0)} s of audio`);
   console.log(`Wall time including translation: ${((performance.now() - started) / 1000).toFixed(0)} s`);
+} else if (mode === "sounds") {
+  const tally = new Map();
+  for (const file of files) {
+    const expected = basename(file).split("__")[0];
+    const captions = await stream(readWav(file), false);
+    const heard = [...new Set(captions.filter((c) => c.kind === "sound").map((c) => c.text.slice(1, -1)))];
+    const row = tally.get(expected) ?? { files: 0, found: 0, wrong: 0 };
+    tally.set(expected, row);
+    row.files++;
+    if (heard.includes(expected)) row.found++;
+    if (heard.some((sound) => sound !== expected)) row.wrong++;
+    console.log(`${basename(file)}: ${heard.join(", ") || "-"}`);
+  }
+  for (const [name, { files: n, found, wrong }] of tally) {
+    console.log(`${name}: ${name === "none" ? "" : `found in ${found} of ${n}, `}a wrong sound in ${wrong} of ${n}`);
+  }
 } else {
-  console.error("Usage: node scripts/measure.mjs latency|wer file.wav ...");
+  console.error("Usage: node scripts/measure.mjs latency|wer|sounds file.wav ...");
   process.exit(2);
 }

@@ -6,6 +6,8 @@ import dev.livecaptions.config.AppProperties;
 import dev.livecaptions.model.Caption;
 import dev.livecaptions.pipeline.EnglishStage;
 import dev.livecaptions.pipeline.SpeechPipeline;
+import dev.livecaptions.sound.SoundClassifier;
+import dev.livecaptions.sound.SoundPipeline;
 import dev.livecaptions.translate.Translator;
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -33,6 +35,7 @@ public class AudioSocketHandler extends AbstractWebSocketHandler {
     private final AppProperties properties;
     private final SpeechRecognizer recognizer;
     private final Supplier<VoiceActivity> voiceActivity;
+    private final SoundClassifier soundClassifier;
     private final Translator translator;
     private final JsonMapper mapper;
     private final Semaphore slots;
@@ -42,11 +45,13 @@ public class AudioSocketHandler extends AbstractWebSocketHandler {
             AppProperties properties,
             SpeechRecognizer recognizer,
             Supplier<VoiceActivity> voiceActivity,
+            SoundClassifier soundClassifier,
             Translator translator,
             JsonMapper mapper) {
         this.properties = properties;
         this.recognizer = recognizer;
         this.voiceActivity = voiceActivity;
+        this.soundClassifier = soundClassifier;
         this.translator = translator;
         this.mapper = mapper;
         this.slots = new Semaphore(properties.maxSessions());
@@ -106,7 +111,12 @@ public class AudioSocketHandler extends AbstractWebSocketHandler {
                 english.accept(caption);
             });
             sessions.put(socket.getId(), new CaptionSession(
-                    socket.getId().substring(0, 8), properties.asr().queueFrames(), pipeline, english, () -> {
+                    socket.getId().substring(0, 8),
+                    properties.asr().queueFrames(),
+                    pipeline,
+                    english,
+                    new SoundPipeline(soundClassifier, send),
+                    () -> {
                         slots.release();
                         close(out, CloseStatus.NORMAL);
                     }));

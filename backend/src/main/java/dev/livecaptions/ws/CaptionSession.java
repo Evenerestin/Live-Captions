@@ -3,6 +3,7 @@ package dev.livecaptions.ws;
 import dev.livecaptions.model.Caption;
 import dev.livecaptions.pipeline.EnglishStage;
 import dev.livecaptions.pipeline.SpeechPipeline;
+import dev.livecaptions.sound.SoundPipeline;
 import java.time.Duration;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
@@ -21,6 +22,7 @@ final class CaptionSession {
     private final BlockingQueue<AudioFrame> queue;
     private final SpeechPipeline pipeline;
     private final EnglishStage english;
+    private final SoundPipeline sounds;
     private final Runnable onFinished;
     private final Thread worker;
     private volatile boolean stopping;
@@ -28,10 +30,17 @@ final class CaptionSession {
     private long dropped;
 
     /** @param onFinished runs on the worker thread after every resource is released */
-    CaptionSession(String id, int queueFrames, SpeechPipeline pipeline, EnglishStage english, Runnable onFinished) {
+    CaptionSession(
+            String id,
+            int queueFrames,
+            SpeechPipeline pipeline,
+            EnglishStage english,
+            SoundPipeline sounds,
+            Runnable onFinished) {
         this.queue = new ArrayBlockingQueue<>(queueFrames);
         this.pipeline = pipeline;
         this.english = english;
+        this.sounds = sounds;
         this.onFinished = onFinished;
         this.worker = Thread.ofPlatform().name("asr-" + id).start(this::run);
     }
@@ -59,6 +68,7 @@ final class CaptionSession {
                 AudioFrame frame = queue.poll(100, TimeUnit.MILLISECONDS);
                 if (frame != null) {
                     pipeline.accept(frame.firstSample(), frame.samples());
+                    sounds.accept(frame.firstSample(), frame.samples());
                 } else if (stopping) {
                     pipeline.finish();
                     english.drain(DRAIN_TIMEOUT);

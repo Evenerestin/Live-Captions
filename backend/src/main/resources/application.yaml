@@ -12,6 +12,9 @@ captions:
     vad-model: ${VAD_MODEL_PATH:../models/silero-vad/silero_vad.onnx}
     threads: ${ASR_THREADS:4}
     queue-frames: 300
+  sounds:
+    enabled: ${SOUNDS_ENABLED:true}
+    model-dir: ${SOUND_MODEL_DIR:../models/ced-mini}
   translation:
     enabled: ${TRANSLATION_ENABLED:true}
     base-url: ${OLLAMA_BASE_URL:http://127.0.0.1:11434}

@@ -1,8 +1,8 @@
 # Downloads pinned tools and models into the project folder (about 6 GB) and builds the project.
 # Nothing is installed system-wide. Safe to run again: finished steps are skipped.
 param(
-    [ValidateSet('jdk', 'relay', 'asr', 'vad', 'ollama', 'llm', 'build')]
-    [string[]]$Only = @('jdk', 'relay', 'asr', 'vad', 'ollama', 'llm', 'build')
+    [ValidateSet('jdk', 'relay', 'asr', 'vad', 'sounds', 'ollama', 'llm', 'build')]
+    [string[]]$Only = @('jdk', 'relay', 'asr', 'vad', 'sounds', 'ollama', 'llm', 'build')
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -30,6 +30,11 @@ $items = @{
         Url    = 'https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx'
         Sha256 = '9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6'
         Dest   = 'models\silero-vad'; File = 'silero_vad.onnx'
+    }
+    sounds = @{
+        Url    = 'https://github.com/k2-fsa/sherpa-onnx/releases/download/audio-tagging-models/sherpa-onnx-ced-mini-audio-tagging-2024-04-19.tar.bz2'
+        Sha256 = 'bec8bfa0af2c20ec3a9e7c6dd6c92d0fb6e96d6b25370ebe7a48e7283a60a02c'
+        Dest   = 'models\ced-mini'; Strip = 1
     }
     ollama = @{
         Url    = 'https://github.com/ollama/ollama/releases/download/v0.40.25/ollama-windows-amd64.zip'
