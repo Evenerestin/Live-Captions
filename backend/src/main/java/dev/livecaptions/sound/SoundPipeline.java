@@ -3,14 +3,20 @@ package dev.livecaptions.sound;
 import dev.livecaptions.model.Caption;
 import dev.livecaptions.pipeline.AudioClock;
 import java.util.EnumMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Audio in, captions such as "[applause]" out. Runs next to speech recognition on the same audio,
  * so a sound is noticed while someone talks. Single-threaded; owned by one session.
  */
 public final class SoundPipeline {
+    private static final Logger log = LoggerFactory.getLogger(SoundPipeline.class);
+
     static final int WINDOW = AudioClock.samples(2000);
     static final int HOP = AudioClock.samples(500);
 
@@ -80,7 +86,11 @@ public final class SoundPipeline {
     }
 
     private void check() {
-        Map<String, Float> scores = rms(recent) < MIN_RMS ? Map.of() : classifier.classify(recent.clone());
+        double loudness = rms(recent);
+        Map<String, Float> scores = loudness < MIN_RMS ? Map.of() : classifier.classify(recent.clone());
+        if (log.isDebugEnabled() && !scores.isEmpty()) {
+            log.debug("At {} ms, loudness {}: {}", AudioClock.toMillis(nextSample), format(loudness), describe(scores));
+        }
         for (Sound sound : Sound.values()) {
             State state = states.computeIfAbsent(sound, s -> new State());
             if (score(sound, scores) < sound.threshold()) {
@@ -115,6 +125,18 @@ public final class SoundPipeline {
         long start = Math.max(lastStart + 1, AudioClock.toMillis(nextSample - ONSET - (sound.windows() - 1L) * HOP));
         lastStart = start;
         output.accept(new Caption(nextId++, Caption.Kind.SOUND, start, end, sound.caption(), true));
+    }
+
+    private static String describe(Map<String, Float> scores) {
+        return scores.entrySet().stream()
+                .sorted(Map.Entry.<String, Float>comparingByValue().reversed())
+                .limit(5)
+                .map(entry -> entry.getKey() + " " + format(entry.getValue()))
+                .collect(Collectors.joining(", "));
+    }
+
+    private static String format(double value) {
+        return String.format(Locale.ROOT, "%.3f", value);
     }
 
     private static double rms(float[] samples) {
