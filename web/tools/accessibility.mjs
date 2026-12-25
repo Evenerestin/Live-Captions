@@ -79,6 +79,8 @@ try {
 
 if (problems.length > 0) {
 	console.error(`\n${problems.length} problem(s):\n${problems.join("\n")}`);
+	// Shown on the run page, where the full log is only for people who are signed in.
+	if (process.env.GITHUB_ACTIONS) for (const problem of problems) console.log(`::error::${problem}`);
 	process.exit(1);
 }
 console.log("\nNo problems found");

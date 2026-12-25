@@ -41,7 +41,8 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .captions[data-position="top"] { justify-content: flex-start; }
 
 .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin: 16px 0; }
-.controls label { display: flex; align-items: center; gap: 10px; }
+.controls label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; max-width: 100%; }
+.controls select { max-width: 100%; }
 button, select {
 	font: inherit; color: var(--text); background: var(--panel);
 	border: 1px solid var(--line); border-radius: 6px; padding: 8px 16px; min-height: 44px;
