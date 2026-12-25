@@ -28,6 +28,17 @@
 				This is your camera, without captions. The viewer page opens in a new tab and shows the stream as your
 				audience sees it, with captions on the video.
 			</p>
+			<details class="panel settings">
+				<summary>Notes for this stream (optional)</summary>
+				<p class="note" id="notes-help">
+					Names and terms you will mention, one per line, such as “MoQ relay: the server that forwards the stream”.
+					They help spell them right when your speech is translated. Notes stay on your computer and are forgotten
+					when the stream ends.
+				</p>
+				<label for="notes">Names and terms</label>
+				<textarea id="notes" rows="6" maxlength="20000" aria-describedby="notes-help"></textarea>
+				<label>Load from a text file <input id="notes-file" type="file" accept=".txt,.md,text/plain" /></label>
+			</details>
 			<p class="error" id="error" role="alert"></p>
 			<div class="panels">
 				<section class="panel"><h2>What we heard</h2><div id="source"></div></section>

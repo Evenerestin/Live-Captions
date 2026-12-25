@@ -43,7 +43,7 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin: 16px 0; }
 .controls label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; max-width: 100%; }
 .controls select { max-width: 100%; }
-button, select {
+button, select, textarea {
 	font: inherit; color: var(--text); background: var(--panel);
 	border: 1px solid var(--line); border-radius: 6px; padding: 8px 16px; min-height: 44px;
 }
@@ -77,6 +77,8 @@ main.wide { max-width: 1400px; }
 .check input { width: 20px; height: 20px; accent-color: var(--accent); }
 .settings { min-height: 0; margin: 16px 0; }
 .settings summary { cursor: pointer; font-weight: 600; min-height: 28px; }
+.settings textarea { display: block; width: 100%; margin: 4px 0 12px; resize: vertical; }
+.settings input[type="file"] { font: inherit; max-width: 100%; }
 .note { color: var(--muted); max-width: 65ch; }
 .error { color: #ff9c96; }
 .error:empty { display: none; }

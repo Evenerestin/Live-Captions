@@ -32,7 +32,7 @@ Each entry gives the context, the decision, and what was rejected.
 
 **Decision.** English speech is captioned while it is spoken. Other languages are translated once the sentence is final, by TranslateGemma 4B in Ollama. It is free, and no speech leaves the machine. A failed or slow translation (over 5 s) is logged and skipped. Captions always appear in the order they were spoken.
 
-**Rejected.** A cloud LLM API: it needs a key and sends speech to a third party. Previous sentences as context: the prompt format this model expects has no place for them.
+**Rejected.** A cloud LLM API: it needs a key and sends speech to a third party. Previous sentences as context: the prompt format this model expects has no place for them. Entry 12 later showed that the model does follow short notes in a different prompt.
 
 ## 5. Detecting English from the text
 
@@ -85,3 +85,13 @@ Each entry gives the context, the decision, and what was rejected.
 **Decision.** Turn it off and keep automatic gain and echo cancellation.
 
 **Trade-off.** Viewers hear more background noise. The effect on speech recognition in a noisy room was not measured.
+
+## 12. Retrieving the speaker's notes for each sentence
+
+**Context.** Names are often misheard, and the translation then invents something plausible: "Olama" became "OpenAI" in a caption. The speaker knows these names in advance.
+
+**Decision.** The speaker may paste notes. For every sentence to translate, the backend retrieves matching passages and adds them to the prompt. Two searches run side by side. One compares how words sound, because a misheard name has no meaning a vector could capture. The other compares EmbeddingGemma vectors, which work across languages. The notes stay in memory for one session. If the embedding model is missing or slow, the search by sound still works.
+
+**Trade-off.** The vector search needs a similarity of 0.43. At 0.32 it also got "relay" and "Lagrange" right, but returned unrelated notes. Given one of those, the model turned "my colleague teaches the second lesson" into "hosts the second part of the show". Related and unrelated notes overlap between 0.32 and 0.42, so no threshold separates them. For someone who cannot hear the speaker, a wrong meaning is worse than a less exact term.
+
+**Rejected.** Pasting all notes into every prompt: the prompt has room for about 2,000 tokens, and more unrelated text means more chances to be misled. A vector database: at most 200 passages are compared in memory. A prompt that insists on the notes' wording: it added a guest's name that was never said.

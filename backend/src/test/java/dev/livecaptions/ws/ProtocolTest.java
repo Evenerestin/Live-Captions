@@ -33,8 +33,17 @@ class ProtocolTest {
     @Test
     void parsesControlMessages() {
         assertThat(ClientMessage.parse("{\"type\":\"start\",\"sampleRate\":16000,\"channels\":1,\"language\":\"pl\"}", mapper))
-                .isEqualTo(new ClientMessage.Start("pl"));
+                .isEqualTo(new ClientMessage.Start("pl", ""));
+        assertThat(ClientMessage.parse("{\"type\":\"start\",\"sampleRate\":16000,\"channels\":1,\"notes\":\"MoQ: a protocol\"}", mapper))
+                .isEqualTo(new ClientMessage.Start("auto", "MoQ: a protocol"));
         assertThat(ClientMessage.parse("{\"type\":\"stop\"}", mapper)).isEqualTo(new ClientMessage.Stop());
+    }
+
+    @Test
+    void rejectsNotesThatAreTooLong() {
+        String json = "{\"type\":\"start\",\"sampleRate\":16000,\"channels\":1,\"notes\":\""
+                + "x".repeat(ClientMessage.MAX_NOTES + 1) + "\"}";
+        assertThatThrownBy(() -> ClientMessage.parse(json, mapper)).isInstanceOf(ProtocolException.class);
     }
 
     @ParameterizedTest

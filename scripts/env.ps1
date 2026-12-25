@@ -10,6 +10,7 @@ if (Test-Path $envFile) {
     }
 }
 if (-not $env:LLM_MODEL) { $env:LLM_MODEL = 'translategemma:4b' }
+if (-not $env:EMBEDDING_MODEL) { $env:EMBEDDING_MODEL = 'embeddinggemma:300m-qat-q4_0' }
 
 # cmd-based wrappers need these, and some machines have a PATH that cmd cannot resolve them from.
 $env:Path = "$env:SystemRoot\System32;$env:SystemRoot\System32\WindowsPowerShell\v1.0;$env:Path"

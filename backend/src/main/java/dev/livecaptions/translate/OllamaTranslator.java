@@ -5,6 +5,7 @@ import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.ollama.OllamaChatModel;
 import dev.livecaptions.config.AppProperties;
 import java.time.Duration;
+import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -20,6 +21,17 @@ public final class OllamaTranslator implements Translator {
 
 
             %s""";
+
+    /** Used only when the speaker's notes say something about the sentence. */
+    private static final String PROMPT_WITH_NOTES = """
+            Context:
+            %s
+
+            Translate the speech below to English. It comes from speech recognition, so names may be misspelled; \
+            correct them from the context. Use a term from the context only if it matches what was said. \
+            Output only the translation.
+
+            Speech: %s""";
 
     private final AppProperties.Translation config;
     private final ChatModel model;
@@ -42,7 +54,16 @@ public final class OllamaTranslator implements Translator {
 
     @Override
     public String toEnglish(String text) {
-        return model.chat(UserMessage.from(PROMPT.formatted(text))).aiMessage().text().strip();
+        return ask(PROMPT.formatted(text));
+    }
+
+    @Override
+    public String toEnglish(String text, List<String> notes) {
+        return notes.isEmpty() ? toEnglish(text) : ask(PROMPT_WITH_NOTES.formatted("- " + String.join("\n- ", notes), text));
+    }
+
+    private String ask(String prompt) {
+        return model.chat(UserMessage.from(prompt)).aiMessage().text().strip();
     }
 
     private static ChatModel build(AppProperties.Translation config, Duration timeout) {

@@ -75,8 +75,10 @@ foreach ($name in $Only | Where-Object { $items.ContainsKey($_) }) {
 
 if ($Only -contains 'llm') {
     Start-Ollama
-    & $ollama pull $env:LLM_MODEL
-    if ($LASTEXITCODE -ne 0) { throw 'llm: download failed' }
+    foreach ($model in $env:LLM_MODEL, $env:EMBEDDING_MODEL) {
+        & $ollama pull $model
+        if ($LASTEXITCODE -ne 0) { throw "llm: downloading $model failed" }
+    }
     Stop-Started
 }
 

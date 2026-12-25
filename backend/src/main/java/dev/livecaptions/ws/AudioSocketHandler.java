@@ -4,6 +4,7 @@ import dev.livecaptions.asr.SpeechRecognizer;
 import dev.livecaptions.asr.VoiceActivity;
 import dev.livecaptions.config.AppProperties;
 import dev.livecaptions.model.Caption;
+import dev.livecaptions.notes.SpeakerNotes;
 import dev.livecaptions.pipeline.EnglishStage;
 import dev.livecaptions.pipeline.SpeechPipeline;
 import dev.livecaptions.sound.SoundClassifier;
@@ -16,6 +17,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,12 +33,15 @@ public class AudioSocketHandler extends AbstractWebSocketHandler {
     private static final Logger log = LoggerFactory.getLogger(AudioSocketHandler.class);
     private static final int SEND_TIMEOUT_MS = 5_000;
     private static final int SEND_BUFFER_BYTES = 256 * 1024;
+    /** Room for the longest notes in any script. */
+    private static final int MAX_TEXT_BYTES = 4 * ClientMessage.MAX_NOTES + 4096;
 
     private final AppProperties properties;
     private final SpeechRecognizer recognizer;
     private final Supplier<VoiceActivity> voiceActivity;
     private final SoundClassifier soundClassifier;
     private final Translator translator;
+    private final Function<String, SpeakerNotes> notesFactory;
     private final JsonMapper mapper;
     private final Semaphore slots;
     private final Map<String, CaptionSession> sessions = new ConcurrentHashMap<>();
@@ -47,12 +52,14 @@ public class AudioSocketHandler extends AbstractWebSocketHandler {
             Supplier<VoiceActivity> voiceActivity,
             SoundClassifier soundClassifier,
             Translator translator,
+            Function<String, SpeakerNotes> notesFactory,
             JsonMapper mapper) {
         this.properties = properties;
         this.recognizer = recognizer;
         this.voiceActivity = voiceActivity;
         this.soundClassifier = soundClassifier;
         this.translator = translator;
+        this.notesFactory = notesFactory;
         this.mapper = mapper;
         this.slots = new Semaphore(properties.maxSessions());
     }
@@ -60,7 +67,7 @@ public class AudioSocketHandler extends AbstractWebSocketHandler {
     @Override
     public void afterConnectionEstablished(WebSocketSession socket) {
         socket.setBinaryMessageSizeLimit(AudioFrame.MAX_BYTES + 1);
-        socket.setTextMessageSizeLimit(4096);
+        socket.setTextMessageSizeLimit(MAX_TEXT_BYTES);
     }
 
     @Override
@@ -105,7 +112,7 @@ public class AudioSocketHandler extends AbstractWebSocketHandler {
                 CaptionSession.logCaption(caption);
                 send(out, caption);
             };
-            var english = new EnglishStage(translator, properties.translation().queueSentences(), send);
+            var english = new EnglishStage(translatorFor(start.notes()), properties.translation().queueSentences(), send);
             var pipeline = new SpeechPipeline(voiceActivity.get(), recognizer, start.language(), caption -> {
                 send.accept(caption);
                 english.accept(caption);
@@ -125,6 +132,16 @@ public class AudioSocketHandler extends AbstractWebSocketHandler {
             slots.release();
             throw e;
         }
+    }
+
+    private Translator translatorFor(String text) {
+        if (text.isBlank() || !properties.translation().enabled()) {
+            return translator;
+        }
+        SpeakerNotes notes = notesFactory.apply(text);
+        // Captions start at once; until the vectors are ready, names are found by sound only.
+        Thread.ofVirtual().name("notes-index").start(notes::index);
+        return sentence -> translator.toEnglish(sentence, notes.find(sentence));
     }
 
     private CaptionSession require(WebSocketSession socket) {

@@ -22,3 +22,8 @@ captions:
     timeout: 5s
     warmup-timeout: 180s
     queue-sentences: 8
+  notes:
+    embedding-model: ${EMBEDDING_MODEL:embeddinggemma:300m-qat-q4_0}
+    timeout: 1s
+    index-timeout: 60s
+    min-score: 0.43

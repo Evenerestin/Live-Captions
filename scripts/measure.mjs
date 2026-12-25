@@ -1,8 +1,11 @@
 // Measures the running backend with WAV files (16 kHz mono) and optional .txt references next to them.
-//   node scripts/measure.mjs latency a.wav b.wav ...   streams in real time, reports caption latency
+//   node scripts/measure.mjs latency a.wav b.wav ...   streams in real time, reports caption latency;
+//     NOTES_FILE=notes.txt sends the speaker's notes along
 //   node scripts/measure.mjs wer a.wav b.wav ...       one session per file, reports word error rate
 //   node scripts/measure.mjs quality pl_0.wav de_0.wav ...   translation quality per language (the part of the name
 //     before "_"); needs the spoken text in pl_0.txt and its English translation in pl_0.en.txt
+//   node scripts/measure.mjs notes notes.txt a.wav b.wav ...   every file with and without the speaker's notes; a.names.txt
+//     lists the names a caption must contain, and an empty one marks a sentence that has nothing to do with the notes
 //   node scripts/measure.mjs sounds applause__1.wav none__2.wav ...   the expected sound is in the file name
 import { existsSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
@@ -61,7 +64,7 @@ function concat(parts) {
 }
 
 /** Streams one recording, in real time or with a head start, and resolves with every caption and the time it arrived. */
-function stream(pcm, realtime) {
+function stream(pcm, realtime, notes = "") {
   return new Promise((resolve, reject) => {
     const socket = new WebSocket(url, { headers: { Origin: "http://localhost:5173" } });
     socket.binaryType = "arraybuffer";
@@ -75,7 +78,7 @@ function stream(pcm, realtime) {
       captions.push({ ...message, lag: performance.now() - started - message.end });
     };
     socket.onopen = async () => {
-      socket.send(JSON.stringify({ type: "start", sampleRate: RATE, channels: 1, language }));
+      socket.send(JSON.stringify({ type: "start", sampleRate: RATE, channels: 1, language, notes }));
       started = performance.now();
       for (let at = 0; at < pcm.length; at += FRAME) {
         const chunk = pcm.subarray(at, at + FRAME);
@@ -168,7 +171,8 @@ async function translate(text) {
 
 if (mode === "latency") {
   const silence = new Int16Array(RATE * 1.5);
-  const captions = await stream(concat(files.flatMap((f) => [readWav(f), silence])), true);
+  const notes = process.env.NOTES_FILE ? readFileSync(process.env.NOTES_FILE, "utf8") : "";
+  const captions = await stream(concat(files.flatMap((f) => [readWav(f), silence])), true, notes);
   const finals = (kind) => captions.filter((c) => c.kind === kind && c.final);
   const source = new Map(finals("source").map((c) => [c.id, c]));
   for (const c of captions.filter((c) => c.final)) console.log(`${c.kind.padEnd(7)} #${c.id} +${Math.round(c.lag)} ms  ${c.text}`);
@@ -227,6 +231,34 @@ if (mode === "latency") {
     }
     console.log(`RESULT ${name}: ${group.length} files, chrF from speech ${chrf(spoken).toFixed(1)}, from exact text ${chrf(written).toFixed(1)}, recognition errors ${((errors / total) * 100).toFixed(1)}% of ${total}, ${lost} of ${sentences} captions without a translation`);
   }
+} else if (mode === "notes") {
+  const [notesFile, ...recordings] = files;
+  const notes = readFileSync(notesFile, "utf8");
+  const terms = notes.split(/\r?\n/).map((line) => line.split(":")[0].trim()).filter(Boolean);
+  const plain = (text) => text.toLowerCase();
+  const tally = { without: { found: 0, wrong: 0 }, with: { found: 0, wrong: 0 } };
+  let wanted = 0;
+  for (const file of recordings) {
+    const names = readFileSync(file.replace(/\.wav$/i, ".names.txt"), "utf8").split(/\r?\n/).filter(Boolean);
+    wanted += names.length;
+    const pcm = readWav(file);
+    console.log(`${basename(file)}  ${names.join(", ") || "(nothing from the notes)"}`);
+    // Two sessions at once: this mode compares texts, not times.
+    const [without, using] = await Promise.all([stream(pcm, false), stream(pcm, false, notes)]);
+    const text = (captions, kind) => captions.filter((c) => c.kind === kind && c.final).map((c) => c.text).join(" ");
+    console.log(`  heard    ${text(using, "source")}`);
+    for (const [run, captions] of [["without", without], ["with", using]]) {
+      const caption = text(captions, "english");
+      const found = names.filter((name) => plain(caption).includes(plain(name)));
+      const wrong = terms.filter((term) => plain(caption).includes(plain(term)) && !names.some((name) => plain(name).includes(plain(term)) || plain(term).includes(plain(name))));
+      tally[run].found += found.length;
+      tally[run].wrong += wrong.length;
+      console.log(`  ${run.padEnd(8)} ${caption}${wrong.length ? `   WRONG: ${wrong.join(", ")}` : ""}`);
+    }
+  }
+  for (const [run, { found, wrong }] of Object.entries(tally)) {
+    console.log(`${run} notes: ${found} of ${wanted} names right, ${wrong} names that were not said`);
+  }
 } else if (mode === "sounds") {
   const tally = new Map();
   for (const file of files) {
@@ -244,6 +276,6 @@ if (mode === "latency") {
     console.log(`${name}: ${name === "none" ? "" : `found in ${found} of ${n}, `}a wrong sound in ${wrong} of ${n}`);
   }
 } else {
-  console.error("Usage: node scripts/measure.mjs latency|wer|quality|sounds file.wav ...");
+  console.error("Usage: node scripts/measure.mjs latency|wer|quality|notes|sounds file.wav ...");
   process.exit(2);
 }

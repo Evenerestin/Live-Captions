@@ -7,8 +7,13 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** Text messages a client may send. */
 public sealed interface ClientMessage {
-    /** @param language primary language tag such as "pl", or "auto" */
-    record Start(String language) implements ClientMessage {}
+    int MAX_NOTES = 20_000;
+
+    /**
+     * @param language primary language tag such as "pl", or "auto"
+     * @param notes the speaker's own notes with names and terms, or an empty string
+     */
+    record Start(String language, String notes) implements ClientMessage {}
 
     record Stop() implements ClientMessage {}
 
@@ -30,7 +35,11 @@ public sealed interface ClientMessage {
                 if (!LANGUAGE.matcher(language).matches()) {
                     throw new ProtocolException("bad_language", "Language must be \"auto\" or a tag such as \"pl\"");
                 }
-                yield new Start(language);
+                String notes = node.path("notes").asString("");
+                if (notes.length() > MAX_NOTES) {
+                    throw new ProtocolException("bad_notes", "Notes are limited to " + MAX_NOTES + " characters");
+                }
+                yield new Start(language, notes);
             }
             case "stop" -> new Stop();
             default -> throw new ProtocolException("bad_message", "Unknown message type");

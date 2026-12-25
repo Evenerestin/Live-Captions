@@ -21,7 +21,8 @@ If you closed the window instead, `scripts\stop.ps1` stops what is left.
 2. Press **Open the viewer page**. Captions appear as you speak. Use headphones if you unmute it.
 3. Move the **Delay** slider: a short delay stays close to live, a long one lines captions up with the speaker.
 
-4. Clap or laugh, and `[applause]` or `[laughter]` appears. **Caption settings** changes how captions look.
+4. Before you start, you can add names and terms under **Notes for this stream**. They help spell them right when your speech is translated.
+5. Clap or laugh, and `[applause]` or `[laughter]` appears. **Caption settings** changes how captions look.
 
 To change ports, models, or the number of threads, copy `.env.example` to `.env`.
 
@@ -49,9 +50,10 @@ flowchart LR
     end
     subgraph backend [Java backend]
         vad[Voice detection] --> asr[Streaming recognition] --> en{English?}
-        en -- no --> llm[Local LLM translation]
+        en -- no --> find[Search the speaker's notes] --> llm[Local LLM translation]
         snd[Sound recognition]
     end
+    notes[Speaker's notes] --> find
     cam -- 16 kHz audio over WebSocket --> vad
     cam --> snd --> pub
     en -- yes --> pub
@@ -63,6 +65,7 @@ flowchart LR
 
 - **Streaming.** Video, audio, and captions are tracks of one [Media over QUIC](https://doc.moq.dev) broadcast. A sentence is one MoQ group and its revisions are frames, so a viewer who joins late starts from the newest sentence.
 - **AI.** Nemotron 3.5 ASR recognizes 40 language variants on the CPU, updating the text every 560 ms. TranslateGemma 4B translates finished sentences through LangChain4j and Ollama. CED-mini names sounds on the same audio, for about 2% of one CPU core.
+- **Context-aware captions (RAG).** Before a sentence is translated, the backend searches the speaker's notes and adds up to five matching passages to the prompt. It searches by sound, for names that were misheard ("Olama" finds "Ollama"), and by meaning, with EmbeddingGemma vectors that work across languages. If nothing matches, the prompt stays as it was.
 - **Timing.** Captions are timed in audio samples and placed on the video's clock by the sender's page. The system clock is never used.
 - **Overload.** Every queue has a limit. Recognition runs on its own thread, translation cannot block it, and dropped audio is logged without shifting later captions.
 
@@ -89,6 +92,7 @@ Built for viewers who are deaf or hard of hearing, and usable without a mouse or
 - **Translation waits for the end of the sentence.** This costs about 2.6 s, but the text does not keep changing its meaning.
 - **The browser publishes the captions.** The backend stays independent of MoQ, and there is one clock instead of two.
 - **Our own caption renderer.** The library's hides a caption when the speech ends, which is when a translation arrives.
+- **Notes are matched strictly.** A looser vector search found more terms, but also notes that changed what a sentence said.
 - **Noise suppression is off.** Browsers treat applause as noise. The price is that viewers hear more of the room.
 
 [docs/DECISIONS.md](docs/DECISIONS.md) has the full reasoning, including what was rejected.
@@ -106,6 +110,8 @@ With 50 viewers on the same laptop, every caption arrived, 43 ms (p50) after it 
 
 Translation quality was scored in six languages, once from speech and once from the exact written text. Recognition errors cost 3 to 8 of 100 chrF points, so better recognition would help captions in every tested language.
 
+With the speaker's notes, 15 of 20 names in synthetic Polish speech were right in the English captions, against 11 without them, with no measurable extra delay. The gain came from the search by sound; the vectors added nothing at the strict setting.
+
 Applause, laughter, barking, and sirens were each recognized in 8 of 8 unseen recordings, with a wrong sound in 2 of 56 recordings of other noises.
 
 Recognition takes 0.25 to 0.45 of the audio's length. [docs/MEASUREMENTS.md](docs/MEASUREMENTS.md) covers the method, accuracy, translation quality, and synchronization.
@@ -115,6 +121,7 @@ Recognition takes 0.25 to 0.45 of the audio's length. [docs/MEASUREMENTS.md](doc
 - It is a local demo: the relay has no authentication and all services listen on loopback only.
 - Automatic language detection can be wrong. Selecting the language on the sender page is more accurate.
 - A misheard word becomes a fluent but wrong English sentence, and nothing marks it as doubtful.
+- Notes help only speech that is translated. English speech is captioned as it was heard. The search by sound works for languages in Latin script.
 - A long sentence needs a long delay to stay in sync, because its translation starts only when it ends.
 - Coughing, crying, and knocking are sometimes missed (5 to 6 of 8). Sound names are in English only.
 - Translation competes for memory on a 4 GB GPU. On a cold start, the first one can take over a minute.

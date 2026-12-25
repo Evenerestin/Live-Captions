@@ -77,6 +77,32 @@ All 139 captions got a translation. Typical failures begin with a misheard word 
 
 The scores come from this repository's own implementation of chrF, and 20 recordings per language are too few to rank the languages.
 
+## Context-aware captions
+
+Polish sentences spoken by a synthetic Windows voice, each captioned with and without the speaker's notes (`measure.mjs notes`). A name counts as right when the caption contains its exact spelling.
+
+| Set | Without notes | With notes |
+|---|---|---|
+| Names, streaming technology | 6 of 12 | 10 of 12 |
+| Names, astronomy | 5 of 8 | 5 of 8 |
+| Terms in another language, such as "przekaźnik" for "relay" | 1 of 8 | 1 of 8 |
+
+No caption contained a name from the notes that was not said, including 19 sentences unrelated to the notes. Five of those were chosen because they had misled the looser search. Two more recordings, one with a name, were not recognized at all and got no caption.
+
+What each search contributed:
+
+- By sound alone, the first set also reached 10 of 12, so the vectors added nothing there.
+- With a looser vector threshold (0.32 instead of 0.43), the second set reached 6 of 8 and the third 2 of 8. It is not used because it also returned unrelated notes, see [DECISIONS.md](DECISIONS.md), entry 12.
+
+| Delay, 14 sentences in real time | p50 | p95 |
+|---|---|---|
+| End of speech to English caption, without notes | 1.75 s | 1.90 s |
+| With notes (20 passages, looser threshold) | 1.71 s | 2.02 s |
+
+These sentences are shorter than the FLEURS recordings above, so the delays are not comparable with that table. One vector search takes about 20 ms, and indexing 12 passages about 0.3 s.
+
+The sets are small, and the thresholds were chosen with sentences from them. A clear synthetic voice is also easier to recognize than a person in a room.
+
 ## Audience
 
 One sender with a synthetic camera picture (20 frames/s, 0.25 Mbit/s) and Polish speech, 35 s per row. Every viewer has its own connection to the relay and downloads video, audio, and captions. The delay runs from publishing a finished caption to its arrival.
@@ -127,6 +153,7 @@ axe cannot judge captions over video. Calculated for the worst case, a video of 
 - Speech recognition in a noisy room with noise suppression off
 - Use with a real screen reader
 
+- Context-aware captions with a real speaker, other languages, or long notes
 - Word error rate of a second speech model
 - Translation quality judged by people
 - A real microphone and camera, or a network other than loopback

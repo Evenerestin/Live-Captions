@@ -36,6 +36,8 @@ const ui = {
 	preview: byId("preview", HTMLVideoElement),
 	toggle: byId("toggle", HTMLButtonElement),
 	language: byId("language", HTMLSelectElement),
+	notes: byId("notes", HTMLTextAreaElement),
+	notesFile: byId("notes-file", HTMLInputElement),
 	status: byId("status", HTMLElement),
 	error: byId("error", HTMLElement),
 	source: byId("source", HTMLElement),
@@ -60,11 +62,19 @@ ui.toggle.addEventListener("click", () => {
 	} else {
 		stop = goLive();
 	}
-	ui.language.disabled = stop !== undefined;
+	for (const input of [ui.language, ui.notes, ui.notesFile]) input.disabled = stop !== undefined;
 	// Lets a screen reader pick the right voice for the transcript.
 	ui.source.lang = ui.language.value === "auto" ? "" : ui.language.value;
 	ui.toggle.textContent = stop ? "Stop streaming" : "Start streaming";
 	ui.toggle.classList.toggle("primary", !stop);
+});
+
+ui.notesFile.addEventListener("change", async () => {
+	const file = ui.notesFile.files?.[0];
+	if (!file) return;
+	const text = await file.text();
+	ui.notes.value = text.slice(0, ui.notes.maxLength);
+	ui.error.textContent = text.length > ui.notes.maxLength ? "The file is too long, so only its beginning was loaded." : "";
 });
 
 function goLive(): () => void {
@@ -127,7 +137,7 @@ function captionAudio(
 	const connect = () => {
 		let sampleZero = 0;
 		let refused = false;
-		client = new SpeechClient(BACKEND_WS_URL, ui.language.value, {
+		client = new SpeechClient(BACKEND_WS_URL, ui.language.value, ui.notes.value, {
 			open(mediaMs) {
 				sampleZero = mediaMs;
 				speech.startSession(mediaMs);

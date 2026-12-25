@@ -7,7 +7,7 @@ import { createServer } from "vite";
 
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const COLORS = ["white-on-black", "yellow-on-black", "black-on-white"];
-const FOCUSABLE = "a[href], button, select, input, summary, [tabindex='0']";
+const FOCUSABLE = "a[href], button, select, textarea, input, summary, [tabindex='0']";
 const problems = [];
 
 const server = await createServer({ server: { port: 0, strictPort: false }, logLevel: "error" });
@@ -61,6 +61,10 @@ try {
 		const name = path || "index.html";
 		await page.goto(origin + path);
 		await audit(name);
+		if (path === "publish.html") {
+			await page.locator("summary").click();
+			await audit(`${name}, notes open`);
+		}
 		if (path === "watch.html") {
 			await page.locator("summary").click();
 			await page.locator(".captions p").waitFor();

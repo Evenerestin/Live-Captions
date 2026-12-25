@@ -14,8 +14,9 @@ export type Caption = {
 
 export type ServerMessage = ({ type: "caption" } & Caption) | { type: "error"; code: string; message: string };
 
-export function startMessage(language: string): string {
-	return JSON.stringify({ type: "start", sampleRate: SAMPLE_RATE, channels: 1, language });
+/** @param notes the speaker's names and terms, used to spell them right in the captions */
+export function startMessage(language: string, notes: string): string {
+	return JSON.stringify({ type: "start", sampleRate: SAMPLE_RATE, channels: 1, language, notes });
 }
 
 export const STOP_MESSAGE = JSON.stringify({ type: "stop" });

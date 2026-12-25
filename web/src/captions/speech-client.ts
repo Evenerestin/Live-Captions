@@ -23,10 +23,10 @@ export class SpeechClient {
 	#sent = 0;
 	#sampleZero: number | undefined;
 
-	constructor(url: string, language: string, events: SpeechClientEvents) {
+	constructor(url: string, language: string, notes: string, events: SpeechClientEvents) {
 		this.#events = events;
 		this.#socket = new WebSocket(url);
-		this.#socket.addEventListener("open", () => this.#socket.send(startMessage(language)));
+		this.#socket.addEventListener("open", () => this.#socket.send(startMessage(language, notes)));
 		this.#socket.addEventListener("message", ({ data }) => {
 			const message = typeof data === "string" ? parseServerMessage(data) : undefined;
 			if (message?.type === "caption") events.caption(message);

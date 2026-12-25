@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { encodeAudio, parseServerMessage } from "./protocol";
+import { encodeAudio, parseServerMessage, startMessage } from "./protocol";
+
+describe("startMessage", () => {
+	it("carries the language and the speaker's notes", () => {
+		expect(JSON.parse(startMessage("pl", "MoQ: a protocol"))).toEqual({
+			type: "start",
+			sampleRate: 16_000,
+			channels: 1,
+			language: "pl",
+			notes: "MoQ: a protocol",
+		});
+	});
+});
 
 describe("encodeAudio", () => {
 	it("writes the sample position and clamped little-endian PCM", () => {
