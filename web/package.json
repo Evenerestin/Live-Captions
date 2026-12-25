@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "a11y": "node tools/accessibility.mjs"
+    "a11y": "node tools/accessibility.mjs",
+    "viewers": "node tools/viewers.mjs"
   },
   "dependencies": {
     "@moq/net": "0.22.2",

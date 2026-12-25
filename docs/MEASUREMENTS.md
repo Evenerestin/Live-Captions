@@ -1,6 +1,6 @@
 # Measurements
 
-Taken on 24 December 2026. Reproduce with `scripts/measure.mjs` against the running backend.
+Taken on 24 and 25 December 2026. Reproduce with `scripts/measure.mjs` and `npm run viewers` (in `web`) against the running app.
 
 ## Setup
 
@@ -13,7 +13,7 @@ Taken on 24 December 2026. Reproduce with `scripts/measure.mjs` against the runn
 | Speech model | Nemotron 3.5 ASR streaming 0.6B, int8, 560 ms chunks, 4 CPU threads |
 | Translation model | `translategemma:4b` in Ollama 0.40.25 |
 | Sound model | CED-mini, int8, 1 CPU thread |
-| Audio | [FLEURS](https://huggingface.co/datasets/google/fleurs) test set, 12 Polish and 12 English recordings, leveled to the same loudness |
+| Audio | [FLEURS](https://huggingface.co/datasets/google/fleurs) test set, 12 Polish and 12 English recordings, leveled to the same loudness. Translation quality used 20 recordings in each of six languages |
 
 ## Delay
 
@@ -58,6 +58,40 @@ Word error rate. Numbers written as words count as errors ("twenty five" against
 
 Most of the English difference comes from one recording that was detected as Hindi. The sample is small, so treat these as indicative.
 
+## Translation quality
+
+20 FLEURS recordings per language, with the language detected automatically. The score is [chrF](https://aclanthology.org/W15-3049/), which compares the caption with a human translation letter by letter, from 0 to 100. It is not a percentage of correct sentences: a good translation in different words also loses points.
+
+To see where quality is lost, the model also translated the exact written text. The difference between the two columns is what recognition errors cost.
+
+| Language | Caption from speech | Translation of the exact text | Word error rate |
+|---|---|---|---|
+| Ukrainian | 59.3 | 64.7 | 17.2% |
+| German | 57.3 | 65.0 | 12.4% |
+| French | 57.2 | 63.0 | 13.1% |
+| Spanish | 53.9 | 57.1 | 7.1% |
+| Polish | 49.9 | 57.0 | 19.4% |
+| Japanese | 46.2 | 53.4 | 11.7% of characters |
+
+All 139 captions got a translation. Typical failures begin with a misheard word that the translation then makes sound plausible: the Japanese for "self-centered" was heard as a similar-sounding word, and the caption called Parisians "accident-prone". A viewer cannot tell from the caption that something was misheard.
+
+The scores come from this repository's own implementation of chrF, and 20 recordings per language are too few to rank the languages.
+
+## Audience
+
+One sender with a synthetic camera picture (20 frames/s, 0.25 Mbit/s) and Polish speech, 35 s per row. Every viewer has its own connection to the relay and downloads video, audio, and captions. The delay runs from publishing a finished caption to its arrival.
+
+| Viewers | Captions delivered | Delay p50 | Delay p95 | Video received by each |
+|---|---|---|---|---|
+| 1 | 4 of 4 | 3 ms | 10 ms | 20 frames/s |
+| 5 | 20 of 20 | 4 ms | 6 ms | 20 frames/s |
+| 20 | 80 of 80 | 17 ms | 31 ms | 20 frames/s |
+| 50 | 200 of 200 | 43 ms | 75 ms | 20 frames/s |
+
+Speech is recognized and translated once, whatever the size of the audience: the delay from the end of speech to the English caption had a p50 of 2.4 s in the run with 1 and 5 viewers and 2.3 s in the run with 20 and 50.
+
+The test viewers neither decode nor draw the video. They ran in one browser tab on the same laptop as everything else, so the growing delay includes that tab's own work. This shows that the design holds on one machine, not what a relay can serve over a real network.
+
 ## Sounds
 
 Recordings from [ESC-50](https://github.com/karolpiczak/ESC-50), five seconds each. The thresholds were chosen on other recordings from the same set, so these were unseen.
@@ -94,5 +128,5 @@ axe cannot judge captions over video. Calculated for the worst case, a video of 
 - Use with a real screen reader
 
 - Word error rate of a second speech model
-- Translation quality
-- A real microphone and camera, several viewers, or a network other than loopback
+- Translation quality judged by people
+- A real microphone and camera, or a network other than loopback

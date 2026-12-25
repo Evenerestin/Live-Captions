@@ -1,12 +1,16 @@
 // Measures the running backend with WAV files (16 kHz mono) and optional .txt references next to them.
 //   node scripts/measure.mjs latency a.wav b.wav ...   streams in real time, reports caption latency
 //   node scripts/measure.mjs wer a.wav b.wav ...       one session per file, reports word error rate
+//   node scripts/measure.mjs quality pl_0.wav de_0.wav ...   translation quality per language (the part of the name
+//     before "_"); needs the spoken text in pl_0.txt and its English translation in pl_0.en.txt
 //   node scripts/measure.mjs sounds applause__1.wav none__2.wav ...   the expected sound is in the file name
 import { existsSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
 
 const RATE = 16_000;
 const FRAME = RATE / 10;
+/** The backend queues 30 s of audio and drops the rest, so a fast run may only get this far ahead. */
+const HEAD_START_MS = 20_000;
 const [mode, ...files] = process.argv.slice(2);
 const url = process.env.BACKEND_WS_URL ?? "ws://localhost:8080/ws/audio";
 const language = process.env.SPEECH_LANGUAGE ?? "auto";
@@ -56,7 +60,7 @@ function concat(parts) {
   return out;
 }
 
-/** Streams one recording and resolves with every caption and the time it arrived. */
+/** Streams one recording, in real time or with a head start, and resolves with every caption and the time it arrived. */
 function stream(pcm, realtime) {
   return new Promise((resolve, reject) => {
     const socket = new WebSocket(url, { headers: { Origin: "http://localhost:5173" } });
@@ -76,8 +80,8 @@ function stream(pcm, realtime) {
       for (let at = 0; at < pcm.length; at += FRAME) {
         const chunk = pcm.subarray(at, at + FRAME);
         // A frame can only be sent once its last sample has been spoken.
-        const due = started + ((at + chunk.length) / RATE) * 1000;
-        if (realtime) await new Promise((r) => setTimeout(r, Math.max(0, due - performance.now())));
+        const due = started + ((at + chunk.length) / RATE) * 1000 - (realtime ? 0 : HEAD_START_MS);
+        if (realtime || due > performance.now()) await new Promise((r) => setTimeout(r, Math.max(0, due - performance.now())));
         const message = new ArrayBuffer(8 + chunk.length * 2);
         new DataView(message).setBigInt64(0, BigInt(at), true);
         new Int16Array(message, 8).set(chunk);
@@ -106,6 +110,60 @@ function editDistance(a, b) {
     row = next;
   }
   return row[b.length];
+}
+
+/**
+ * chrF, the usual character n-gram score for translations: 0 to 100, higher is closer to the reference.
+ * Orders 1 to 6, spaces ignored, recall weighted twice as much as precision, counts summed over all texts.
+ */
+function chrf(pairs) {
+  let precision = 0;
+  let recall = 0;
+  let orders = 0;
+  for (let n = 1; n <= 6; n++) {
+    let matched = 0;
+    let produced = 0;
+    let wanted = 0;
+    for (const { hypothesis, reference } of pairs) {
+      const [mine, theirs] = [ngrams(hypothesis, n), ngrams(reference, n)];
+      for (const [gram, count] of mine) matched += Math.min(count, theirs.get(gram) ?? 0);
+      for (const count of mine.values()) produced += count;
+      for (const count of theirs.values()) wanted += count;
+    }
+    if (!produced || !wanted) continue;
+    precision += matched / produced;
+    recall += matched / wanted;
+    orders++;
+  }
+  if (!precision || !recall) return 0;
+  return (100 * 5 * (precision / orders) * (recall / orders)) / (4 * (precision / orders) + recall / orders);
+}
+
+function ngrams(text, n) {
+  const characters = [...text.replace(/\s+/g, "")];
+  const counts = new Map();
+  for (let i = 0; i + n <= characters.length; i++) {
+    const gram = characters.slice(i, i + n).join("");
+    counts.set(gram, (counts.get(gram) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/** Asks the model exactly what the backend asks, but with a text that has no recognition errors. */
+async function translate(text) {
+  const java = readFileSync(new URL("../backend/src/main/java/dev/livecaptions/translate/OllamaTranslator.java", import.meta.url), "utf8");
+  const prompt = java.match(/PROMPT = """\r?\n([\s\S]*?)"""/)[1].replace(/^ {12}/gm, "").replace(/\\\r?\n/g, "");
+  const response = await fetch(`${process.env.OLLAMA_BASE_URL ?? "http://127.0.0.1:11434"}/api/chat`, {
+    method: "POST",
+    body: JSON.stringify({
+      model: process.env.LLM_MODEL ?? "translategemma:4b",
+      messages: [{ role: "user", content: prompt.replace("%s", () => text) }],
+      options: { temperature: 0, num_ctx: 2048, num_predict: 256 },
+      stream: false,
+    }),
+  });
+  if (!response.ok) throw new Error(`Ollama answered ${response.status}`);
+  return (await response.json()).message.content.trim();
 }
 
 if (mode === "latency") {
@@ -141,6 +199,34 @@ if (mode === "latency") {
   }
   console.log(`WER: ${((errors / total) * 100).toFixed(1)}% over ${total} words, ${files.length} files, ${audio.toFixed(0)} s of audio`);
   console.log(`Wall time including translation: ${((performance.now() - started) / 1000).toFixed(0)} s`);
+} else if (mode === "quality") {
+  const byLanguage = Map.groupBy(files, (file) => basename(file).split("_")[0]);
+  for (const [name, group] of byLanguage) {
+    const spoken = [];
+    const written = [];
+    let errors = 0;
+    let total = 0;
+    let lost = 0;
+    let sentences = 0;
+    for (const file of group) {
+      const text = readFileSync(file.replace(/\.wav$/i, ".txt"), "utf8").trim();
+      const reference = readFileSync(file.replace(/\.wav$/i, ".en.txt"), "utf8").trim();
+      const finals = (await stream(readWav(file), false)).filter((c) => c.final);
+      const join = (kind) => finals.filter((c) => c.kind === kind).map((c) => c.text).join(" ");
+      const source = finals.filter((c) => c.kind === "source").length;
+      sentences += source;
+      lost += source - finals.filter((c) => c.kind === "english").length;
+      // Japanese is written without spaces, so its error rate counts characters.
+      const units = (value) => (name === "ja" ? [...words(value).join("")] : words(value));
+      const expected = units(text);
+      errors += editDistance(expected, units(join("source")));
+      total += expected.length;
+      spoken.push({ hypothesis: join("english"), reference });
+      written.push({ hypothesis: await translate(text), reference });
+      console.log(`${basename(file)} chrF ${chrf(spoken.slice(-1)).toFixed(0)} / ${chrf(written.slice(-1)).toFixed(0)}\n  heard      ${join("source")}\n  caption    ${join("english")}\n  from text  ${written.at(-1).hypothesis}\n  reference  ${reference}`);
+    }
+    console.log(`RESULT ${name}: ${group.length} files, chrF from speech ${chrf(spoken).toFixed(1)}, from exact text ${chrf(written).toFixed(1)}, recognition errors ${((errors / total) * 100).toFixed(1)}% of ${total}, ${lost} of ${sentences} captions without a translation`);
+  }
 } else if (mode === "sounds") {
   const tally = new Map();
   for (const file of files) {
@@ -158,6 +244,6 @@ if (mode === "latency") {
     console.log(`${name}: ${name === "none" ? "" : `found in ${found} of ${n}, `}a wrong sound in ${wrong} of ${n}`);
   }
 } else {
-  console.error("Usage: node scripts/measure.mjs latency|wer|sounds file.wav ...");
+  console.error("Usage: node scripts/measure.mjs latency|wer|quality|sounds file.wav ...");
   process.exit(2);
 }

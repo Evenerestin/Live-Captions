@@ -34,6 +34,7 @@ The tests need no models, network, or camera.
 cd backend; .\mvnw.cmd test    # needs JAVA_HOME, for example ..\.tools\jdk
 cd web; npm test
 cd web; npm run a11y          # accessibility checks, needs Edge or Chrome
+cd web; npm run viewers -- speech.wav   # delivery to 1, 5, and 20 viewers, needs the running app
 ```
 
 </details>
@@ -101,14 +102,19 @@ On a laptop with a Ryzen 5 5600H and an RTX 3050 (4 GB):
 | End of speech to transcript | 0.95 s | 1.05 s |
 | End of speech to English caption, translated | 2.58 s | 3.06 s |
 
+With 50 viewers on the same laptop, every caption arrived, 43 ms (p50) after it was published. Speech is recognized and translated once for the whole audience.
+
+Translation quality was scored in six languages, once from speech and once from the exact written text. Recognition errors cost 3 to 8 of 100 chrF points, so better recognition would help captions in every tested language.
+
 Applause, laughter, barking, and sirens were each recognized in 8 of 8 unseen recordings, with a wrong sound in 2 of 56 recordings of other noises.
 
-Recognition takes 0.25 to 0.45 of the audio's length. [docs/MEASUREMENTS.md](docs/MEASUREMENTS.md) covers the method, accuracy, and synchronization.
+Recognition takes 0.25 to 0.45 of the audio's length. [docs/MEASUREMENTS.md](docs/MEASUREMENTS.md) covers the method, accuracy, translation quality, and synchronization.
 
 ## Limitations
 
 - It is a local demo: the relay has no authentication and all services listen on loopback only.
 - Automatic language detection can be wrong. Selecting the language on the sender page is more accurate.
+- A misheard word becomes a fluent but wrong English sentence, and nothing marks it as doubtful.
 - A long sentence needs a long delay to stay in sync, because its translation starts only when it ends.
 - Coughing, crying, and knocking are sometimes missed (5 to 6 of 8). Sound names are in English only.
 - Translation competes for memory on a 4 GB GPU. On a cold start, the first one can take over a minute.
