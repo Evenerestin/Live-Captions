@@ -18,6 +18,8 @@ $env:MAVEN_USER_HOME = Join-Path $root '.cache\m2'
 $env:MAVEN_ARGS = "-Dmaven.repo.local=$(Join-Path $root '.cache\m2\repository')"
 $env:npm_config_cache = Join-Path $root '.cache\npm'
 $env:OLLAMA_MODELS = Join-Path $root 'models\ollama'
+# Ollama drops an idle model after five minutes, and the first sentence after that would time out.
+$env:OLLAMA_KEEP_ALIVE = '-1'
 
 $ollama = Join-Path $root '.tools\ollama\ollama.exe'
 $logs = Join-Path $root '.cache\logs'
