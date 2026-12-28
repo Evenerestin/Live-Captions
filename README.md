@@ -4,7 +4,19 @@ Speak any supported language into your camera, and viewers get English captions 
 
 ## Demo
 
-_Recording to be added._
+[![A Polish talk with English captions on the viewer page](docs/media/demo.gif)](docs/media/demo.mp4)
+
+[Watch the demo with sound](docs/media/demo.mp4) (27 s). The speaker is an illustration with a synthetic Polish voice; the captions come from the running app. The laptop was busy during the recording, so the delay is set to 9 s and the original speech was added to the video afterwards.
+
+### Screenshots
+
+| Viewer: captions, sounds, and transcript | Caption settings: larger, yellow on black |
+|---|---|
+| ![Viewer page with a laughter caption on the video and a transcript next to it](docs/media/viewer.png) | ![Viewer page with caption settings open and large yellow captions](docs/media/caption-settings.png) |
+
+| Sender: camera preview and notes for the stream | Viewer on a phone-sized screen |
+|---|---|
+| <img src="docs/media/sender.png" alt="Sender page with the camera preview, language choice, and notes with names and terms" width="520"> | <img src="docs/media/phone.png" alt="Viewer page on a narrow screen with a caption on the video" width="280"> |
 
 ## Run it
 
@@ -43,24 +55,49 @@ cd web; npm run viewers -- speech.wav   # delivery to 1, 5, and 20 viewers, need
 ## How it works
 
 ```mermaid
-flowchart LR
-    subgraph sender [Sender's browser]
-        cam[Camera and microphone] --> enc[Encoder]
-        pub[Caption publisher]
+%%{init: {"themeVariables": {"fontSize": "18px"}, "flowchart": {"nodeSpacing": 40, "rankSpacing": 40}}}%%
+flowchart TB
+    subgraph capture ["Sender's browser: capture"]
+        notes["📝 Speaker's notes"]
+        cam["🎥 Camera and microphone"]
     end
-    subgraph backend [Java backend]
-        vad[Voice detection] --> asr[Streaming recognition] --> en{English?}
-        en -- no --> find[Search the speaker's notes] --> llm[Local LLM translation]
-        snd[Sound recognition]
+    subgraph backend ["Java backend"]
+        vad["Voice detection"] --> asr["Streaming recognition"] --> en{"English?"}
+        en -- no --> find["Search the speaker's notes"] --> llm["Local LLM translation"]
+        snd["Sound recognition"]
     end
-    notes[Speaker's notes] --> find
+    subgraph publish ["Sender's browser: publish"]
+        pub["Caption publisher"]
+        enc["Encoder"]
+    end
+    relay(["📡 MoQ relay"])
+    viewer["👀 Viewer's browser"]
+
+    notes --> find
     cam -- 16 kHz audio over WebSocket --> vad
     cam --> snd --> pub
+    cam --> enc
     en -- yes --> pub
     llm --> pub
-    enc -- video and audio --> relay[MoQ relay]
     pub -- captions/en and sounds/en --> relay
-    relay -- WebTransport --> viewer[Viewer's browser]
+    enc -- video and audio --> relay
+    relay -- WebTransport --> viewer
+
+    classDef browser fill:#2563eb,stroke:#93c5fd,stroke-width:2px,color:#ffffff
+    classDef speech fill:#7c3aed,stroke:#c4b5fd,stroke-width:2px,color:#ffffff
+    classDef decision fill:#fbbf24,stroke:#b45309,stroke-width:2px,color:#1f2937
+    classDef translation fill:#be185d,stroke:#f9a8d4,stroke-width:2px,color:#ffffff
+    classDef network fill:#c2410c,stroke:#fdba74,stroke-width:2px,color:#ffffff
+    classDef audience fill:#047857,stroke:#6ee7b7,stroke-width:2px,color:#ffffff
+    class cam,enc,pub browser
+    class vad,asr,snd speech
+    class en decision
+    class notes,find,llm translation
+    class relay network
+    class viewer audience
+    style capture fill:#3b82f61a,stroke:#3b82f6,stroke-width:2px
+    style backend fill:#8b5cf61a,stroke:#8b5cf6,stroke-width:2px
+    style publish fill:#3b82f61a,stroke:#3b82f6,stroke-width:2px
 ```
 
 - **Streaming.** Video, audio, and captions are tracks of one [Media over QUIC](https://doc.moq.dev) broadcast. A sentence is one MoQ group and its revisions are frames, so a viewer who joins late starts from the newest sentence.
